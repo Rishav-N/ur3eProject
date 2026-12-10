@@ -48,6 +48,7 @@ class KinematicFunctions():
             ])
 
         ################################ YOUR CODE ENDS HERE #########################
+        # self.get_logger().info(f'Your DH Transformation Matrix:\n{transform}')
         self.get_logger().info(f'Your DH Transformation Matrix:\n{transform}')
 
         return transform
@@ -55,12 +56,17 @@ class KinematicFunctions():
 
     def inverse_kinematics(self, xWgrip, yWgrip, zWgrip, yaw_WgripDegree):
         
-        xWgrip, yWgrip, zWgrip, yaw_WgripDegree = rob_pos
         return_value = np.array([0, 0, 0, 0, 0, 0])
 
         ####################################### Your Code Starts Here #######################################
         
         # TODO: Function that calculates an elbow up inverse kinematics solution for the UR3
+
+        # Link Measurements
+        L1 = 0.244
+        L2 = 0.213
+        D4 = 0.131
+        D5 = 0.083
 
         # Step 1: find gripper position relative to the base of UR3,
         # and set theta_5 equal to -pi/2
@@ -84,6 +90,9 @@ class KinematicFunctions():
         # Step 3: find theta_1
         
         r = np.sqrt(x_cen**2 + y_cen**2)
+
+        if r < D4:
+            raise ValueError(f"Position not possible: r={r:.4f} m")
 
         theta_big = np.arctan2(y_cen, x_cen)
         theta_small = np.arcsin(0.131 / r)
@@ -112,15 +121,19 @@ class KinematicFunctions():
         h = z_3end - 0.152
         D = np.sqrt(r**2 + h**2)
         
+        # check arm reachability
+        if D < abs(L1 - L2) or D > (L1 + L2):
+            raise ValueError(f"Target is outside IK workspace. D={D:.4f} m, valid rage is {abs(L1-L2):.4f} to {L1+L2:.4f} m.")
+
         theta_2_p1 = np.arctan2(h, r)
         cos_theta2_p2 = (0.244**2 + D**2 - 0.213**2) / (2 * 0.244 * D)
 
-        theta_2_p2 = np.arccos(cos_theta2_p2)
+        theta_2_p2 = np.arccos(np.clip(cos_theta2_p2, -1.0, 1.0))
         
         theta_2 =  -(theta_2_p1 + theta_2_p2)
         
         cos_theta3 = (D**2 - 0.244**2 - 0.213**2) / (2 * 0.244 * 0.213)
-        theta_3 = np.arccos(cos_theta3)
+        theta_3 = np.arccos(np.clip(cos_theta3, -1.0, 1.0))
         
         theta_4 = -theta_2 - theta_3
 
