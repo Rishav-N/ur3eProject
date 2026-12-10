@@ -113,7 +113,7 @@ class UR3eController(Node):
             self.digital_in_0 = 0
         # self.digital_in_0 = msg.dig_in & 1  
 
-    def move_arm(self, dest, toggle_state=False, timeout=10.0):
+    def move_arm(self, dest, toggle_state=False, timeout=5.0):
 
         """
         Command the UR3e arm to move to a joint-space goal.
@@ -160,11 +160,13 @@ class UR3eController(Node):
         msg.io_0 = toggle_state
 
         self.pub_command.publish(msg)
+        print(f"can move.")
 
         ################## YOUR CODE ENDS HERE ##################################
 
         # Wait until the robot reaches the goal
         start = time.time()
+        '''
         while rclpy.ok() and not self.at_goal(dest):
             if time.time() - start > timeout:
                 err = self.goal_error(dest)
@@ -174,6 +176,9 @@ class UR3eController(Node):
                 )
                 break
             spin_all(0.05)
+        '''
+        while time.time() - start < timeout:
+            1
 
     def at_goal(self, destination, tolerance=0.0008):
         """
@@ -214,7 +219,7 @@ class BlockMover:
         self.ur3e_controller = ur3e_controller
         self.aruco_tracker = aruco_tracker
         self.dest_positions = dest_positions
-        self.intermediate_height = 0.2
+        self.intermediate_height = 0.25
 
     def move_block(self, initial_position, final_position):
 
@@ -285,14 +290,15 @@ class BlockMover:
         final_inter_dest = ik(final_position[0], final_position[1], self.intermediate_height, 0) # above placing
         inter_dest = ik(initial_position[0], initial_position[1], self.intermediate_height, 0) # above picking up
 
+        print(f"moving now.")
+
         self.ur3e_controller.move_arm(initial_dest, False)
-        self.ur3e_controller.move_arm(inter_dest, False)
-        self.ur3e_controller.move_arm(inter_dest, True)
         self.ur3e_controller.move_arm(initial_dest, True)
+        self.ur3e_controller.move_arm(inter_dest, True)
         self.ur3e_controller.move_arm(final_inter_dest, True)
         self.ur3e_controller.move_arm(final_dest, True)
         self.ur3e_controller.move_arm(final_dest, False)
-        self.ur3e_controller.move_arm(initial_dest, False)
+        self.ur3e_controller.move_arm(final_inter_dest, False)
 
         # move_arm(initial_dest, toggle_state=False, timeout=10.0)
 
@@ -351,7 +357,7 @@ class BlockMover:
         #   2. From `temp_ids` and `marker_positions`, build a list of
         #      `(aruco_id, (x, y))` pairs; the positions are already in the
         #      table frame as provided by `ArucoTracker`.
-        #   3. For each detected marker:
+        #   3. For each detected marker:zip(temp_ids.flatten(), marker_positions
         #        - Infer the corresponding block color from its ID:
         #             100 -> Yellow, 150 -> Red, 200 -> Blue.
         #        - Create a full initial pose `[x, y, z, yaw]` for the block,
@@ -369,7 +375,9 @@ class BlockMover:
         
         ################## YOUR CODE ENDS HERE ##################################
 
-        self.ur3e_controller.move_arm(self.ur3e_controller.home, timeout = 60.0)
+        print(f"ready to move.")
+        self.ur3e_controller.move_arm(self.ur3e_controller.home, timeout = 5.0)
+        print(f"reached home position.")
 
         cube = {100: 0, 150: 1, 200: 2}
         for marker_id, p in zip(temp_ids.flatten(), marker_positions):
@@ -428,11 +436,17 @@ def main():
         """
         
         # Define destination positions for each block. These are recommended sorting positions for different colors. The given z is the lowest level in the stack
-        dest_pose = [
-            (0.1, -0.1, 0.057, 0), # Yellow Drop Off 
-            (0.2, -0.1, 0.057, 0), # Red Drop Off
-            (0.3, -0.1, 0.057, 0), # Blue Drop Off
-        ]
+        # dest_pose = [ # for video 1
+        #     (0.1, -0.1, 0.057, 0), # Yellow Drop Off 
+        #     (0.2, -0.1, 0.057, 0), # Red Drop Off
+        #     (0.3, -0.1, 0.057, 0), # Blue Drop Off
+        # ]
+
+        dest_pose = [ # for video 2
+              (0.2, 0.07, 0.048, 0), # Yellow Drop Off 
+              (0.2, 0.07, 0.048 + 0.04, 45), # Red Drop Off
+              (0.2, 0.07, 0.048 + 0.08, 0), # Blue Drop Off
+          ]
 
         # Initialize BlockMover and start moving blocks
         block_mover = BlockMover(ur3e_controller, aruco_tracker, dest_pose)
