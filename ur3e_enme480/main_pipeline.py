@@ -157,7 +157,7 @@ class UR3eController(Node):
         msg.destination = dest 
         msg.v = self.vel
         msg.a = self.accel
-        msg.io_0 = self.gripper_toggle_state
+        msg.io_0 = toggle_state
 
         self.pub_command.publish(msg)
 
@@ -271,9 +271,14 @@ class BlockMover:
         ]
 
         for x, y, z, yaw, grip in steps:
+          try:
             q = ik(x, y, z, yaw)
-            self.ur3e_controller.move_arm(q, toggle_state = grip, timeout = 60.0)
-            time.sleep(1.0)
+          except ValueError as e:
+            print(f"Cannot execute movement: {e}")
+            return
+
+          self.ur3e_controller.move_arm(q, toggle_state = grip, timeout = 60.0)
+          time.sleep(1.0)
 
         # initial_dest = ik.inverse_kinematics(initial_position[0], initial_position[1], initial_position[2], initial_position[3])
         # final_dest = ik.inverse_kinematics(final_position[0], final_position[1], final_position[2], final_position[3])
@@ -358,7 +363,9 @@ class BlockMover:
         cube = {100: 0, 150: 1, 200: 2}
         for marker_id, p in zip(temp_ids.flatten(), marker_positions):
             if marker_id in cube:
-              start_pos = [p[o]/1000, p[1]/1000, 0.057, 0]  # mm to m unit conversion
+              start_pos = [p[0]/1000, p[1]/1000, 0.057, 0]  # mm to m unit conversion
+              print("Raw ArUco position (table coordinates):", p)
+              print("Position passed to IK (meters):", start_pos)
               self.move_block(start_pos, destination[(marker_id - 100) // 50])
 
               # tower
