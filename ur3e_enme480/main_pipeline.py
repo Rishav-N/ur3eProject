@@ -154,7 +154,7 @@ class UR3eController(Node):
 
         msg = CommandUR3e()
 
-        msg.destination = dest 
+        msg.destination = dest
         msg.v = self.vel
         msg.a = self.accel
         msg.io_0 = toggle_state
@@ -255,33 +255,44 @@ class BlockMover:
         # All motion planning, sequencing, and choice of heights are left for
         # you to design within this block. 
 
-        x_i, y_i, z_i, yaw_i = initial_position
-        x_f, y_f, z_f, yaw_f = final_position
-        height = self.intermediate_height
+        # x_i, y_i, z_i, yaw_i = initial_position
+        # x_f, y_f, z_f, yaw_f = final_position
+        # height = self.intermediate_height
 
-        steps = [
-            (x_i, y_i, height, yaw_i, False), # above block
-            (x_i, y_i, z_i, yaw_i, False),    # go down
-            (x_i, y_i, z_i, yaw_i, True),     # suction on
-            (x_i, y_i, height, yaw_i, True),  # lift
-            (x_f, y_f, height, yaw_f, True),  # above target
-            (x_f, y_f, z_f, yaw_f, True),     # go down
-            (x_f, y_f, z_f, yaw_f, False),    # suction off
-            (x_f, y_f, height, yaw_f, False), # retreat            
-        ]
+        # steps = [
+        #     (x_i, y_i, height, yaw_i, False), # above block
+        #     (x_i, y_i, z_i, yaw_i, False),    # go down
+        #     (x_i, y_i, z_i, yaw_i, True),     # suction on
+        #     (x_i, y_i, height, yaw_i, True),  # lift
+        #     (x_f, y_f, height, yaw_f, True),  # above target
+        #     (x_f, y_f, z_f, yaw_f, True),     # go down
+        #     (x_f, y_f, z_f, yaw_f, False),    # suction off
+        #     (x_f, y_f, height, yaw_f, False), # retreat            
+        # ]
 
-        for x, y, z, yaw, grip in steps:
-          try:
-            q = ik(x, y, z, yaw)
-          except ValueError as e:
-            print(f"Cannot execute movement: {e}")
-            return
+        # for x, y, z, yaw, grip in steps:
+        #   try:
+        #     q = ik(x, y, z, yaw)
+        #   except ValueError as e:
+        #     print(f"Cannot execute movement: {e}")
+        #     return
 
-          self.ur3e_controller.move_arm(q, toggle_state = grip, timeout = 60.0)
-          time.sleep(1.0)
+        #   self.ur3e_controller.move_arm(q, toggle_state = grip, timeout = 60.0)
+        #   time.sleep(1.0)
 
-        # initial_dest = ik.inverse_kinematics(initial_position[0], initial_position[1], initial_position[2], initial_position[3])
-        # final_dest = ik.inverse_kinematics(final_position[0], final_position[1], final_position[2], final_position[3])
+        initial_dest = ik(initial_position[0], initial_position[1], 0.048, 0) # picking up
+        final_dest = ik(final_position[0], final_position[1], final_position[2], final_position[3]) # placing
+        final_inter_dest = ik(final_position[0], final_position[1], self.intermediate_height, 0) # above placing
+        inter_dest = ik(initial_position[0], initial_position[1], self.intermediate_height, 0) # above picking up
+
+        self.ur3e_controller.move_arm(initial_dest, False)
+        self.ur3e_controller.move_arm(inter_dest, False)
+        self.ur3e_controller.move_arm(inter_dest, True)
+        self.ur3e_controller.move_arm(initial_dest, True)
+        self.ur3e_controller.move_arm(final_inter_dest, True)
+        self.ur3e_controller.move_arm(final_dest, True)
+        self.ur3e_controller.move_arm(final_dest, False)
+        self.ur3e_controller.move_arm(initial_dest, False)
 
         # move_arm(initial_dest, toggle_state=False, timeout=10.0)
 
@@ -364,14 +375,14 @@ class BlockMover:
         for marker_id, p in zip(temp_ids.flatten(), marker_positions):
             if marker_id in cube:
               start_pos = [p[0]/1000, p[1]/1000, 0.057, 0]  # mm to m unit conversion
-              print("Raw ArUco position (table coordinates):", p)
-              print("Position passed to IK (meters):", start_pos)
-              self.move_block(start_pos, destination[(marker_id - 100) // 50])
+              print("Raw ARUCO position:", p)
+              print("Position passed to IK:", start_pos)
+              destination_index = cube[marker_id]
+              self.move_block(start_pos, destination[destination_index])
 
               # tower
               # h = block height -- MEASURE
               # level = cube[marker_id]
-              # self.move_block(start_pos, [0.2, -0.1, 0.057 + level * h, 0])
 
 def main():
 
