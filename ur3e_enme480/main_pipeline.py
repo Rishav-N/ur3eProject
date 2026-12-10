@@ -157,11 +157,9 @@ class UR3eController(Node):
         msg.destination = dest 
         msg.v = self.vel
         msg.a = self.accel
-        msg.io_0 = toggle_state
+        msg.io_0 = self.gripper_toggle_state
 
         self.pub_command.publish(msg)
-        
-
 
         ################## YOUR CODE ENDS HERE ##################################
 
@@ -257,10 +255,30 @@ class BlockMover:
         # All motion planning, sequencing, and choice of heights are left for
         # you to design within this block. 
 
-        initial_dest = ik.inverse_kinematics(initial_position[0], initial_position[1], initial_position[2], initial_position[3])
-        final_dest = ik.inverse_kinematics(final_position[0], final_position[1], final_position[2], final_position[3])
+        x_i, y_i, z_i, yaw_i = initial_position
+        x_f, y_f, z_f, yaw_f = final_position
+        height = self.intermediate_height
 
-        move_arm(initial_dest, toggle_state=False, timeout=10.0)
+        steps = [
+            (x_i, y_i, height, yaw_i, False), # above block
+            (x_i, y_i, z_i, yaw_i, False),    # go down
+            (x_i, y_i, z_i, yaw_i, True),     # suction on
+            (x_i, y_i, height, yaw_i, True),  # lift
+            (x_f, y_f, height, yaw_f, True),  # above target
+            (x_f, y_f, z_f, yaw_f, True),     # go down
+            (x_f, y_f, z_f, yaw_f, False),    # suction off
+            (x_f, y_f, height, yaw_f, False), # retreat            
+        ]
+
+        for x, y, z, yaw, grip in steps:
+            q = ik(x, y, z, yaw)
+            self.ur3e_controller.move_arm(q, toggle_state = grip, timeout = 60.0)
+            time.sleep(1.0)
+
+        # initial_dest = ik.inverse_kinematics(initial_position[0], initial_position[1], initial_position[2], initial_position[3])
+        # final_dest = ik.inverse_kinematics(final_position[0], final_position[1], final_position[2], final_position[3])
+
+        # move_arm(initial_dest, toggle_state=False, timeout=10.0)
 
         ################## YOUR CODE ENDS HERE #######################################
 
@@ -334,6 +352,19 @@ class BlockMover:
 
         
         ################## YOUR CODE ENDS HERE ##################################
+
+        self.ur3e_controller.move_arm(self.ur3e_controller.home, timeout = 60.0)
+
+        cube = {100: 0, 150: 1, 200: 2}
+        for marker_id, p in zip(temp_ids.flatten(), marker_positions):
+            if marker_id in cube:
+              start_pos = [p[o]/1000, p[1]/1000, 0.057, 0]  # mm to m unit conversion
+              self.move_block(start_pos, destination[(marker_id - 100) // 50])
+
+              # tower
+              # h = block height -- MEASURE
+              # level = cube[marker_id]
+              # self.move_block(start_pos, [0.2, -0.1, 0.057 + level * h, 0])
 
 def main():
 
