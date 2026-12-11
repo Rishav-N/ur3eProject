@@ -345,10 +345,17 @@ class BlockMover:
             raise RuntimeError("Arm did not reach waypoint")
         time.sleep(1.5)
 
-        for color, pickup in pickup_by_color.items():
-            if not self.move_block(pickup, destination[color]):
+        cube_height = 0.04
+        tower_x, tower_y, tower_z, tower_yaw = destination[0]
+        tower = []
+        for level in range(3):
+            tower.append((tower_x, tower_y, tower_z + level * cube_height, tower_yaw))
+        
+        for color, drop in enumerate(tower):
+            if not self.move_block(pickup_by_color[color], drop):
                 return
-
+        
+    
         return
         ################## YOUR CODE ENDS HERE ##################################
 
