@@ -15,6 +15,7 @@ setup(
         (os.path.join('share', package_name), glob('launch/*.py')),
         (os.path.join('share', package_name), glob('msg/*.msg')),
     ],
+    package_data={package_name: ['config/*.yaml']},
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='kaustubh',
@@ -26,6 +27,9 @@ setup(
         'console_scripts': [
         	'ur3e_sim_enme480_ctrl = ur3e_enme480.ur3e_sim_enme480_ctrl:main',
         	'ur3e_sim_enme480_topics = ur3e_enme480.ur3e_sim_enme480_topics:main',
+            'main_pipeline = ur3e_enme480.main_pipeline:main',
+            'aruco_tracker = ur3e_enme480.block_detection_aruco:main',
+            'perspective_gazebo = ur3e_enme480.perspective_gazebo:main',
             'ur3e_fk = ur3e_enme480.ur3e_fk:main',
             'ur3e_ik = ur3e_enme480.ur3e_ik:main',
         ],

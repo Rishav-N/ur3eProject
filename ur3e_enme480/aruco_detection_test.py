@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+from ur3e_enme480.calibration_paths import CAMERA_MATRIX_PATH, PERSPECTIVE_MATRIX_PATH
+
 import cv2
 import numpy as np
 import cv2.aruco as aruco
@@ -109,8 +111,8 @@ def GetStream(video_in, camera_matrix, distortion_coefficients, perspective_matr
 if __name__ == '__main__':
 
     # Load the Camera to Base Transformation Matrix
-    perspective_matrix = np.load("/home/enme480_docker/enme480_ws/src/enme480_project/enme480_project/perspective_matrix.npy")
-    path_to_camera_matrix = '/home/enme480_docker/enme480_ws/src/enme480_project/enme480_project/config/logitech_webcam_640x480.yaml'
+    perspective_matrix = np.load(PERSPECTIVE_MATRIX_PATH)
+    path_to_camera_matrix = CAMERA_MATRIX_PATH
 
     camera_matrix, distortion_coefficients = get_camera_calibration_params(path_to_camera_matrix)
     cam_0 = "/dev/video0"

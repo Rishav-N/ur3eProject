@@ -1,3 +1,5 @@
+from ur3e_enme480.calibration_paths import PERSPECTIVE_MATRIX_PATH
+
 import cv2
 import numpy as np
 import keyboard
@@ -49,7 +51,8 @@ if __name__ == '__main__':
         frame = cv2.setMouseCallback("Camera Frame", mouse_callback)
 
         if cv2.waitKey(int(1 / 60 * 1000)) & 0xFF == ord('q'):
-            np.save("perspective_matrix.npy", perspective_matrix)
+            PERSPECTIVE_MATRIX_PATH.parent.mkdir(parents=True, exist_ok=True)
+            np.save(PERSPECTIVE_MATRIX_PATH, perspective_matrix)
             break
 
     cap.release()

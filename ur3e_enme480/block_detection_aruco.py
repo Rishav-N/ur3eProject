@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+from ur3e_enme480.calibration_paths import CAMERA_MATRIX_PATH, PERSPECTIVE_MATRIX_PATH
+
 import cv2
 import numpy as np
 import cv2.aruco as aruco
@@ -249,8 +251,8 @@ def main(args=None):
       conversion independently of the full pick-and-place pipeline.
     """
     rclpy.init(args=args)
-    camera_matrix_path = '/home/enme480_docker/enme480_ws/src/enme480_project/enme480_project/config/logitech_webcam_640x480.yaml'
-    perspective_matrix_path = '/home/enme480_docker/enme480_ws/src/enme480_project/enme480_project/perspective_matrix.npy'
+    camera_matrix_path = CAMERA_MATRIX_PATH
+    perspective_matrix_path = PERSPECTIVE_MATRIX_PATH
     
     # Initialize and spin the Aruco tracker node
     tracker = ArucoTracker(camera_matrix_path, perspective_matrix_path)

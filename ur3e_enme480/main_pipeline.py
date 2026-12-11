@@ -28,8 +28,9 @@ from cv_bridge import CvBridge, CvBridgeError
 # import custom messages and functions
 from ur3e_mrc_msgs.msg import PositionUR3e, CommandUR3e, GripperInput
 
-from enme480_project.kinematic_functions import KinematicFunctions
-from enme480_project.block_detection_aruco import ArucoTracker 
+from ur3e_enme480.kinematic_functions import KinematicFunctions
+from ur3e_enme480.block_detection_aruco import ArucoTracker
+from ur3e_enme480.calibration_paths import CAMERA_MATRIX_PATH, PERSPECTIVE_MATRIX_PATH
 
 KF = KinematicFunctions()
 ik = KF.inverse_kinematics
@@ -154,7 +155,7 @@ class UR3eController(Node):
 
         msg = CommandUR3e()
 
-        msg.destination = dest 
+        msg.destination = dest
         msg.v = self.vel
         msg.a = self.accel
         msg.io_0 = toggle_state
@@ -236,54 +237,38 @@ class BlockMover:
         """
 
         ################## YOUR CODE STARTS HERE #######################################
-        # EXPECTATION: Implement an end-to-end pick-and-place sequence.
-        #
-        # A typical implementation will:
-        #   1. Use the provided `ik` function to convert the table-frame
-        #      poses (`initial_position` and `final_position`) into joint
-        #      configurations for the UR3e.
-        #   2. Call `self.ur3e_controller.move_arm(...)` with the approporiate gripper toggle state to move to:
-        #        - A safe approach height above the initial block,
-        #        - A lower height to grip the block,
-        #        - A lift height after gripping,
-        #        - A safe approach height above the final location,
-        #        - A lower height to drop the block,
-        #        - A lift or retreat height after release.
-        #   3. Respect `self.intermediate_height` as a safe Z offset to avoid
-        #      collisions with the environment.
-        #
-        # All motion planning, sequencing, and choice of heights are left for
-        # you to design within this block. 
-
-        x_i, y_i, z_i, yaw_i = initial_position
-        x_f, y_f, z_f, yaw_f = final_position
+        x, y, pickup_z, yaw = initial_position
+        drop_x, drop_y, drop_z, drop_yaw = final_position
         height = self.intermediate_height
-
+        above_pickup = (x, y, height, yaw)
+        pickup = (x, y, pickup_z, yaw)
+        above_drop = (drop_x, drop_y, height, drop_yaw)
+        drop = (drop_x, drop_y, drop_z, drop_yaw)
         steps = [
-            (x_i, y_i, height, yaw_i, False), # above block
-            (x_i, y_i, z_i, yaw_i, False),    # go down
-            (x_i, y_i, z_i, yaw_i, True),     # suction on
-            (x_i, y_i, height, yaw_i, True),  # lift
-            (x_f, y_f, height, yaw_f, True),  # above target
-            (x_f, y_f, z_f, yaw_f, True),     # go down
-            (x_f, y_f, z_f, yaw_f, False),    # suction off
-            (x_f, y_f, height, yaw_f, False), # retreat            
+            (*above_pickup, False),
+            (*pickup, False),
+            (*pickup, True),
+            (*above_pickup, True),
+            (*above_drop, True),
+            (*drop, True),
+            (*drop, False),
+            (*above_drop, False),
         ]
 
+        controller = self.ur3e_controller
         for x, y, z, yaw, grip in steps:
-          try:
-            q = ik(x, y, z, yaw)
-          except ValueError as e:
-            print(f"Cannot execute movement: {e}")
-            return
+            try:
+                q = ik(x, y, z, yaw)
+            except ValueError as e:
+                print(f"Cannot execute movement: {e}")
+                return False
 
-          self.ur3e_controller.move_arm(q, toggle_state = grip, timeout = 60.0)
-          time.sleep(1.0)
-
-        # initial_dest = ik.inverse_kinematics(initial_position[0], initial_position[1], initial_position[2], initial_position[3])
-        # final_dest = ik.inverse_kinematics(final_position[0], final_position[1], final_position[2], final_position[3])
-
-        # move_arm(initial_dest, toggle_state=False, timeout=10.0)
+            controller.move_arm(q, toggle_state=grip, timeout=10.0)
+            # Match the Gazebo trajectory controller's joint position tolerance.
+            if not controller.at_goal(q, tolerance=0.01):
+                raise RuntimeError("Arm did not reach the commanded waypoint")
+            time.sleep(1.5)
+        return True
 
         ################## YOUR CODE ENDS HERE #######################################
 
@@ -333,45 +318,78 @@ class BlockMover:
             return
 
         ################## YOUR CODE STARTS HERE ##################################
-        # EXPECTATION: Use detections to plan and execute block moves.
-        #
-        # Typical steps to implement here:
-        #   1. Move the UR3e to its home configuration using IK + move_arm.
-        #   2. From `temp_ids` and `marker_positions`, build a list of
-        #      `(aruco_id, (x, y))` pairs; the positions are already in the
-        #      table frame as provided by `ArucoTracker`.
-        #   3. For each detected marker:
-        #        - Infer the corresponding block color from its ID:
-        #             100 -> Yellow, 150 -> Red, 200 -> Blue.
-        #        - Create a full initial pose `[x, y, z, yaw]` for the block,
-        #          where `z` and `yaw` can be fixed constants that match your
-        #          table height and desired block orientation.
-        #        - Choose an appropriate final pose from the `destination`
-        #          list (e.g., first index for Yellow, second for Red, etc.).
-        #   4. Call `self.move_block(initial_pose, final_pose)` for each block
-        #      in the sequence you design (e.g., color-by-color, or stacking).
-        #
-        # You are free to experiment with different strategies (single stack,
-        # grouped stacks, or multiple stacks) as long as every call to
-        # `move_block` follows a safe pick-and-place sequence.
+        destination_by_marker = {100: 0, 102: 1, 101: 2, 150: 1, 200: 2}
+        pickup_by_color = {}
+        while rclpy.ok():
+            ids = self.aruco_tracker.latest_ids
+            positions = self.aruco_tracker.latest_positions
+            
+            for marker_id, position in zip(ids.flatten(), positions):
+                if marker_id in destination_by_marker:
+                    color_index = destination_by_marker[marker_id]
+                    pickup_by_color[color_index] = (
+                        position[0] / 1000,  
+                        position[1] / 1000,  
+                        0.057,              
+                        0,                  
+                    )
+                    
+            if len(pickup_by_color) == 3:
+                break
+            
+            spin_all(0.1)
 
-        
+        controller = self.ur3e_controller
+        controller.move_arm(controller.home, timeout=60.0)
+        if not controller.at_goal(controller.home):
+            raise RuntimeError("Arm did not reach waypoint")
+        time.sleep(1.5)
+
+        for color, pickup in pickup_by_color.items():
+            if not self.move_block(pickup, destination[color]):
+                return
+
+        cube_height = 0.04
+        yellow, red, blue = destination
+        tower = []
+        for level in range(3):
+            tower.append((yellow[0], yellow[1], yellow[2] + level * cube_height , yellow[3]))
+            
+        if not self.move_block(red, tower[1]):
+            return
+        if not self.move_block(blue, tower[2]):
+            return
+
+        reversed_tower = []
+        for level in range(3):
+            z = blue[2] + level * cube_height
+            reversed_tower.append((blue[0], blue[1], z, blue[3]))
+
+        if not self.move_block(tower[2], reversed_tower[0]):  
+            return
+        if not self.move_block(tower[1], reversed_tower[1]):  
+            return
+        if not self.move_block(tower[0], reversed_tower[2]): 
+            return
+
+        return
         ################## YOUR CODE ENDS HERE ##################################
 
         self.ur3e_controller.move_arm(self.ur3e_controller.home, timeout = 60.0)
 
-        cube = {100: 0, 150: 1, 200: 2}
+        # Gazebo uses 102 for red and 101 for blue.
+        cube = {100: 0, 102: 1, 101: 2, 150: 1, 200: 2}
         for marker_id, p in zip(temp_ids.flatten(), marker_positions):
             if marker_id in cube:
               start_pos = [p[0]/1000, p[1]/1000, 0.057, 0]  # mm to m unit conversion
-              print("Raw ArUco position (table coordinates):", p)
-              print("Position passed to IK (meters):", start_pos)
-              self.move_block(start_pos, destination[(marker_id - 100) // 50])
+              print("Raw ARUCO position:", p)
+              print("Position passed to IK:", start_pos)
+              destination_index = cube[marker_id]
+              self.move_block(start_pos, destination[destination_index])
 
               # tower
               # h = block height -- MEASURE
               # level = cube[marker_id]
-              # self.move_block(start_pos, [0.2, -0.1, 0.057 + level * h, 0])
 
 def main():
 
@@ -394,8 +412,8 @@ def main():
         ur3e_controller = UR3eController()
 
         aruco_tracker = ArucoTracker(
-            camera_matrix_path='/home/enme480_docker/enme480_ws/src/enme480_project/enme480_project/config/logitech_webcam_640x480.yaml',
-            perspective_matrix_path='/home/enme480_docker/enme480_ws/src/enme480_project/enme480_project/perspective_matrix.npy'
+            camera_matrix_path=CAMERA_MATRIX_PATH,
+            perspective_matrix_path=PERSPECTIVE_MATRIX_PATH
         )
 
         # Register nodes for spin_all()
