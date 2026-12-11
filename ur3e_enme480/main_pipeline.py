@@ -349,33 +349,10 @@ class BlockMover:
             if not self.move_block(pickup, destination[color]):
                 return
 
-        cube_height = 0.04
-        yellow, red, blue = destination
-        tower = []
-        for level in range(3):
-            tower.append((yellow[0], yellow[1], yellow[2] + level * cube_height , yellow[3]))
-            
-        if not self.move_block(red, tower[1]):
-            return
-        if not self.move_block(blue, tower[2]):
-            return
-
-        reversed_tower = []
-        for level in range(3):
-            z = blue[2] + level * cube_height
-            reversed_tower.append((blue[0], blue[1], z, blue[3]))
-
-        if not self.move_block(tower[2], reversed_tower[0]):  
-            return
-        if not self.move_block(tower[1], reversed_tower[1]):  
-            return
-        if not self.move_block(tower[0], reversed_tower[2]): 
-            return
-
         return
         ################## YOUR CODE ENDS HERE ##################################
 
-        self.ur3e_controller.move_arm(self.ur3e_controller.home, timeout = 60.0)
+        self.ur3e_controller.move_arm(self.ur3epr_controller.home, timeout = 60.0)
 
         # Gazebo uses 102 for red and 101 for blue.
         cube = {100: 0, 102: 1, 101: 2, 150: 1, 200: 2}
